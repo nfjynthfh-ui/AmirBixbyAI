@@ -13,14 +13,17 @@ import android.os.Build
 import android.os.IBinder
 import android.speech.tts.TextToSpeech
 import androidx.core.content.ContextCompat
+import ai.amirbixby.battery.BatteryAlertPolicy
+import ai.amirbixby.battery.BatterySnapshot
 import java.util.Locale
 
+/** Current foreground service milestone: battery alert only; no microphone capture yet. */
 class VoiceService : Service(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var alertPending = false
+    private var pendingAlert = false
     private var receiverRegistered = false
-    private var hasAlertedThisCharge = false
+    private lateinit var batteryPolicy: BatteryAlertPolicy
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -28,68 +31,58 @@ class VoiceService : Service(), TextToSpeech.OnInitListener {
 
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
-            val percent = if (level >= 0) (level * 100) / scale else -1
-            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            if (level < 0) return
+
+            val percent = (level * 100) / scale
             val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
-            val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                status == BatteryManager.BATTERY_STATUS_FULL ||
-                plugged != 0
+            val charging = plugged != 0
+            val shouldSpeak = batteryPolicy.shouldSpeak(BatterySnapshot(percent, charging))
 
-            if (!isCharging) {
-                hasAlertedThisCharge = false
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putBoolean(KEY_ALERTED, false).apply()
-                return
-            }
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean(KEY_ALERTED, batteryPolicy.hasAlerted)
+                .apply()
 
-            if (percent >= 90 && !hasAlertedThisCharge) {
-                hasAlertedThisCharge = true
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putBoolean(KEY_ALERTED, true).apply()
-                speakChargeAlert()
-            }
+            if (shouldSpeak) speakChargeAlert()
         }
     }
 
     override fun onCreate() {
         super.onCreate()
-        hasAlertedThisCharge = getSharedPreferences(PREFS, MODE_PRIVATE)
-            .getBoolean(KEY_ALERTED, false)
+        batteryPolicy = BatteryAlertPolicy(
+            initiallyAlerted = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(KEY_ALERTED, false)
+        )
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
         tts = TextToSpeech(this, this)
 
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        ContextCompat.registerReceiver(
+        val sticky = ContextCompat.registerReceiver(
             this,
             batteryReceiver,
             filter,
             ContextCompat.RECEIVER_EXPORTED
         )
         receiverRegistered = true
+        sticky?.let { batteryReceiver.onReceive(this, it) }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Battery monitoring is local and works without internet.
-        // Offline wake-word recognition and the online ChatGPT connection are separate milestones.
-        return START_STICKY
-    }
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            val result = tts?.setLanguage(Locale("fa", "IR"))
-            ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
-                result != TextToSpeech.LANG_NOT_SUPPORTED
-            if (alertPending && ttsReady) speakChargeAlert()
-        }
+        if (status != TextToSpeech.SUCCESS) return
+        val languageStatus = tts?.setLanguage(Locale("fa", "IR"))
+        ttsReady = languageStatus != TextToSpeech.LANG_MISSING_DATA &&
+            languageStatus != TextToSpeech.LANG_NOT_SUPPORTED
+        if (pendingAlert && ttsReady) speakChargeAlert()
     }
 
     private fun speakChargeAlert() {
         if (!ttsReady) {
-            alertPending = true
+            pendingAlert = true
             return
         }
-        alertPending = false
+        pendingAlert = false
         tts?.speak(
             "ماهاننننننن! ماهاننننننن! گوشیت شارژ شد، بیا بکن!",
             TextToSpeech.QUEUE_FLUSH,
@@ -115,13 +108,12 @@ class VoiceService : Service(), TextToSpeech.OnInitListener {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Amir Bixby AI service",
+                "Amir Bixby AI",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Visible status for Amir Bixby AI background service"
+                description = "وضعیت سرویس هشدار شارژ"
             }
-            getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(channel)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
@@ -134,7 +126,7 @@ class VoiceService : Service(), TextToSpeech.OnInitListener {
         }
         return builder
             .setContentTitle("Amir Bixby AI")
-            .setContentText("دستیار فعال است؛ هشدار شارژ ۹۰٪ روشن است.")
+            .setContentText("هشدار شارژ ۹۰٪ فعال است؛ شنود صوتی هنوز فعال نشده.")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
             .build()
