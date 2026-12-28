@@ -1,42 +1,37 @@
-# AmirBixbyAI
+# AmirBixbyAI — rebuild-v1
 
-An Android voice-assistant project designed around a Persian-first ChatGPT brain and an explicit, privacy-aware Android action layer.
+A Persian-first Android assistant project. The previous prototype remains on `main`; active reconstruction happens on the isolated `rebuild-v1` branch so the old baseline is preserved.
 
-## Current status
+## Product contract
 
-**Bootstrap / foundation stage.** This repository currently contains the Android app shell, foreground-service foundation, and build workflow. It is not yet a complete always-listening assistant and does not include a production wake-word model, ChatGPT backend, floating overlay, or Rubika call controls.
+- The wake phrase must be at the very beginning: `Bixby, ...` or `بیکس‌بی ...`.
+- Without the wake phrase, do not respond and do not execute actions.
+- Spoken English or Persian requests receive Persian responses.
+- When locked, allow only the wake acknowledgement; block answers, personal data, and all device actions.
+- Background microphone use must be explicit, visible, user-toggleable, and permission-gated.
+- Never embed API keys or other secrets in the APK. Online model access requires a secure backend and age-appropriate account authorization.
+- Third-party call controls (including Rubika mute) are best-effort only where Android and the app expose a supported control path.
 
-## Core product rules
+## Rebuild milestones
 
-- The wake phrase must be at the **beginning** of a spoken request: Bixby, ... / بیکس‌بی ... .
-- Without the wake phrase, the assistant must remain silent and take no action.
-- Responses should be in Persian even when the request is spoken in English.
-- A visible foreground notification and an in-app on/off switch are required for background microphone operation.
-- While the phone is locked, the assistant is limited to a wake acknowledgement. No personal data or device actions are allowed until the user unlocks the phone.
-- Sensitive actions must use Android permission prompts and confirmation UI.
-- No API secret may be embedded in the APK. A secure backend is required for model access.
+1. **Core rules and tests:** wake phrase prefix parser, lock-state action gate, battery alert policy.
+2. **Android service foundation:** explicit on/off, notification, correct foreground-service type and lifecycle.
+3. **Wake-word engine:** offline, low-power Persian/English wake phrase detection; test false accepts and missed detections.
+4. **Speech pipeline:** speech-to-text, language normalization, Persian text-to-speech.
+5. **Secure online brain:** backend authentication, request limits, structured tool calls, no client secrets.
+6. **Action bridge:** flashlight, volume, app launch, permitted intents, and confirmation for sensitive actions.
+7. **Overlay and integrations:** optional overlay, Accessibility/notification integrations only with explicit consent.
+8. **Device validation:** Android 16/OEM battery restrictions, lock-screen privacy, reconnect/reboot behavior, battery use.
+9. **Release:** signed release build, reproducible CI, installation and regression tests.
+
+## Current verified scope
+
+The rebuild branch currently contains pure Kotlin unit-testable rules for wake phrase position, locked-device privacy, and the 90% charging alert policy. The Android app currently hosts the battery-alert foreground service. It does **not** yet contain continuous wake-word detection, a ChatGPT backend, the overlay, or Rubika call controls. A successful compile is not proof of device-level behavior.
 
 ## Build
 
-Open this repository in Android Studio (recent stable version), allow Gradle sync, then run the app configuration on an Android device.
+CI runs unit tests first and then assembles a debug APK. Installable builds are development artifacts until they pass real-device testing. Do not treat a debug APK as a finished release.
 
-The GitHub Actions workflow builds a debug APK and stores it as a workflow artifact when the Android project is buildable.
+## Platform and privacy limits
 
-## Planned milestones
-
-1. Android project foundation and permission UX.
-2. Reliable offline wake-word detection for Persian/English wake phrase.
-3. Wake phrase parser that only accepts the phrase at the start of speech.
-4. Secure ChatGPT backend and structured tool/action protocol.
-5. Explicitly permissioned Android actions.
-6. Floating overlay and cross-app experience, subject to Android restrictions.
-7. Accessibility/notification integrations only when explicitly enabled by the user.
-8. Device testing, battery optimization, and signed release process.
-
-## Privacy and platform limits
-
-Android may restrict microphone foreground services, background startup, overlays, and access to other apps. Always-on operation cannot be guaranteed on every device or after force-stop/reboot. Controlling the microphone inside a third-party voice call app such as Rubika is not guaranteed; it depends on supported app controls or user-authorized UI automation.
-
-## License
-
-No license has been selected yet. All rights reserved by the repository owner unless a license is added.
+Android may restrict microphone foreground services, background startup, overlays, and third-party app automation. Force-stop, reboot, OEM power management, and app-specific protections can affect availability. The assistant must never bypass the phone lock or silently access private data.
