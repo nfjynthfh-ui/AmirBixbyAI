@@ -2,13 +2,13 @@ name: Android CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "rebuild-v1" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "rebuild-v1" ]
   workflow_dispatch:
 
 jobs:
-  build:
+  test-and-build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -22,11 +22,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: AmirBixbyAI-debug-apk
+          name: AmirBixbyAI-rebuild-v1-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
