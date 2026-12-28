@@ -153,9 +153,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun openRequestedApp(command: String) {
         val normalized = command.trim().replace('ي', 'ی').replace('ك', 'ک')
-        val appName = Regex("""^(.+?)\\s*(?:رو|را)?\\s*باز\\s*کن$""", RegexOption.IGNORE_CASE)
+        val appName = Regex("""^(.+?)\s*(?:رو|را)?\s*باز\s*کن$""", RegexOption.IGNORE_CASE)
             .find(normalized)?.groupValues?.get(1)?.trim()
-            ?: Regex("""^open\\s+(.+)$""", RegexOption.IGNORE_CASE)
+            ?: Regex("""^open\s+(.+)$""", RegexOption.IGNORE_CASE)
                 .find(normalized)?.groupValues?.get(1)?.trim()
         if (appName.isNullOrBlank()) {
             respond("اسم برنامه را متوجه نشدم. بگو مثلاً بیکس‌بی، ماینکرفت رو باز کن.")
@@ -165,7 +165,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val apps = packageManager.queryIntentActivities(launcherIntent, 0)
         fun clean(value: String) = value.lowercase()
             .replace('ي', 'ی').replace('ك', 'ک')
-            .replace(Regex("""[\\s‌_\\-]+"""), "")
+            .replace(Regex("""[\s‌_\-]+"""), "")
         val target = clean(appName)
         val match = apps.firstOrNull { clean(it.loadLabel(packageManager).toString()) == target }
             ?: apps.firstOrNull { clean(it.loadLabel(packageManager).toString()).startsWith(target) }
