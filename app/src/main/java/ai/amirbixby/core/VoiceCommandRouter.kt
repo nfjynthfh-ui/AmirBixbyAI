@@ -23,6 +23,8 @@ object VoiceCommandRouter {
                 .any(value::contains) -> LocalCommand.VOLUME_DOWN
             listOf("تنظیمات رو باز", "باز کن تنظیمات", "open settings")
                 .any(value::contains) -> LocalCommand.OPEN_SETTINGS
+            Regex("""^.+?\\s*(?:رو|را)?\\s*باز\\s*کن$""").matches(value) ||
+                Regex("""^open\\s+.+$""", RegexOption.IGNORE_CASE).matches(value) -> LocalCommand.OPEN_APP
             else -> LocalCommand.UNKNOWN
         }
     }
