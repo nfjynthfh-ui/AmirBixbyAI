@@ -141,12 +141,47 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 runDeviceAction(deviceActions.adjustMediaVolume(true), "صدای رسانه زیاد شد.")
             LocalCommand.VOLUME_DOWN ->
                 runDeviceAction(deviceActions.adjustMediaVolume(false), "صدای رسانه کم شد.")
+            LocalCommand.OPEN_APP -> openRequestedApp(parsed.command)
             LocalCommand.OPEN_SETTINGS -> {
                 startActivity(Intent(Settings.ACTION_SETTINGS))
                 respond("تنظیمات گوشی را باز کردم.")
             }
             LocalCommand.UNKNOWN -> respond("این فرمان را هنوز بلد نیستم.")
         }
+    }
+
+
+    private fun openRequestedApp(command: String) {
+        val normalized = command.trim().replace('ي', 'ی').replace('ك', 'ک')
+        val appName = Regex("""^(.+?)\\s*(?:رو|را)?\\s*باز\\s*کن$""", RegexOption.IGNORE_CASE)
+            .find(normalized)?.groupValues?.get(1)?.trim()
+            ?: Regex("""^open\\s+(.+)$""", RegexOption.IGNORE_CASE)
+                .find(normalized)?.groupValues?.get(1)?.trim()
+        if (appName.isNullOrBlank()) {
+            respond("اسم برنامه را متوجه نشدم. بگو مثلاً بیکس‌بی، ماینکرفت رو باز کن.")
+            return
+        }
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = packageManager.queryIntentActivities(launcherIntent, 0)
+        fun clean(value: String) = value.lowercase()
+            .replace('ي', 'ی').replace('ك', 'ک')
+            .replace(Regex("""[\\s‌_\\-]+"""), "")
+        val target = clean(appName)
+        val match = apps.firstOrNull { clean(it.loadLabel(packageManager).toString()) == target }
+            ?: apps.firstOrNull { clean(it.loadLabel(packageManager).toString()).startsWith(target) }
+            ?: apps.firstOrNull { clean(it.loadLabel(packageManager).toString()).contains(target) }
+        if (match == null) {
+            respond("برنامهٔ " + appName + " را در فهرست برنامه‌های قابل اجرا پیدا نکردم.")
+            return
+        }
+        val launchIntent = packageManager.getLaunchIntentForPackage(match.activityInfo.packageName)
+        if (launchIntent == null) {
+            respond("این برنامه از راه معمول اندروید قابل اجرا نیست.")
+            return
+        }
+        respond(match.loadLabel(packageManager).toString() + " را باز می‌کنم.")
+        runCatching { startActivity(launchIntent) }
+            .onFailure { respond("باز کردن برنامه ممکن نشد.") }
     }
 
     private fun requestNotificationPermissionAndStart() {
