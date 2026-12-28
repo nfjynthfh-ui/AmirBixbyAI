@@ -15,13 +15,14 @@ import androidx.core.content.ContextCompat
 class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
 
-    private val permissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        if (grants[Manifest.permission.RECORD_AUDIO] == true) {
-            startAssistant()
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        startBatteryMonitor()
+        status.text = if (granted || Build.VERSION.SDK_INT < 33) {
+            "سرویس هشدار شارژ فعال شد."
         } else {
-            status.text = "برای روشن کردن دستیار، مجوز میکروفون لازم است."
+            "سرویس فعال شد؛ برای دیدن اعلان دائمی، مجوز اعلان را هم روشن کن."
         }
     }
 
@@ -34,17 +35,17 @@ class MainActivity : ComponentActivity() {
         }
         status = TextView(this).apply {
             textSize = 18f
-            text = "Amir Bixby AI\nهشدار شارژ در ۹۰٪ هنگام فعال بودن سرویس آماده است."
+            text = "Amir Bixby AI\nنسخه بازسازی‌شده؛ فعلاً هسته‌های قابل‌آزمایش و هشدار شارژ."
         }
         val start = Button(this).apply {
-            text = "روشن کردن دستیار"
-            setOnClickListener { requestPermissionsAndStart() }
+            text = "فعال‌سازی هشدار شارژ"
+            setOnClickListener { requestNotificationPermissionAndStart() }
         }
         val stop = Button(this).apply {
-            text = "خاموش کردن دستیار"
+            text = "خاموش کردن سرویس"
             setOnClickListener {
                 stopService(Intent(this@MainActivity, VoiceService::class.java))
-                status.text = "دستیار خاموش شد."
+                status.text = "سرویس خاموش شد."
             }
         }
         layout.addView(status)
@@ -53,26 +54,22 @@ class MainActivity : ComponentActivity() {
         setContentView(layout)
     }
 
-    private fun requestPermissionsAndStart() {
-        val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
-        if (Build.VERSION.SDK_INT >= 33) {
-            permissions += Manifest.permission.POST_NOTIFICATIONS
-        }
-        val missing = permissions.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isNotEmpty()) {
-            permissionLauncher.launch(missing.toTypedArray())
+    private fun requestNotificationPermissionAndStart() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            startAssistant()
+            startBatteryMonitor()
+            status.text = "سرویس هشدار شارژ فعال شد."
         }
     }
 
-    private fun startAssistant() {
+    private fun startBatteryMonitor() {
         ContextCompat.startForegroundService(
             this,
             Intent(this, VoiceService::class.java)
         )
-        status.text = "دستیار روشن شد. هشدار شارژ ۹۰٪ فعال است؛ شنود کلمه بیدارباش هنوز در حال توسعه است."
     }
 }
